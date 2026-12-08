@@ -18,17 +18,22 @@ function renderItems() {
   const filtered = PRODUCTS.filter(p => {
     if (activeCat !== 'all' && p.cat !== activeCat) return false;
     if (!terms.length) return true;
-    const hay = p.name.toLowerCase() + ' ' + (CAT_LABELS[p.cat] || '');
+    const hay = (p.name + ' ' + (p.desc || '') + ' ' + (CAT_LABELS[p.cat] || '')).toLowerCase();
     return terms.every(t => hay.includes(t));
   });
 
-  itemGrid.innerHTML = filtered.map(p => `
-    <button type="button" class="item-card" data-cat="${p.cat}" data-page="${p.page}" data-name="${p.name.replace(/"/g, '&quot;')}">
+  itemGrid.innerHTML = filtered.map(p => {
+    const hasCatalog = Array.isArray(CATALOG_PAGES[p.cat]);
+    const action = hasCatalog ? 'View in catalogue →' : 'View details →';
+    const pageAttr = p.page != null ? p.page : '';
+    const descAttr = (p.desc || '').replace(/"/g, '&quot;');
+    return `
+    <button type="button" class="item-card" data-cat="${p.cat}" data-page="${pageAttr}" data-name="${p.name.replace(/"/g, '&quot;')}" data-desc="${descAttr}">
       <span class="item-cat">${CAT_LABELS[p.cat] || p.cat}</span>
       <span class="item-name">${p.name}</span>
-      <span class="item-action">View in catalogue →</span>
-    </button>
-  `).join('');
+      <span class="item-action">${action}</span>
+    </button>`;
+  }).join('');
 
   if (query || activeCat !== 'all') {
     searchStatus.textContent = `Showing ${filtered.length} of ${PRODUCTS.length} products`;
@@ -40,7 +45,7 @@ function renderItems() {
 
   itemGrid.querySelectorAll('.item-card').forEach(btn => {
     btn.addEventListener('click', () => {
-      openCatalog(btn.dataset.cat, parseInt(btn.dataset.page, 10), btn.dataset.name);
+      openProduct(btn.dataset.cat, btn.dataset.page, btn.dataset.name, btn.dataset.desc);
     });
   });
 }
@@ -72,7 +77,7 @@ filterTabs.querySelectorAll('.filter-tab').forEach(tab => {
 
 renderItems();
 
-// —— Catalogue modal ——
+// —— Catalogue / detail modal ——
 let currentCat = null;
 let currentPage = 0;
 
@@ -80,18 +85,29 @@ const modal = document.getElementById('catalogModal');
 const modalTitle = document.getElementById('modalTitle');
 const modalProduct = document.getElementById('modalProduct');
 const modalGallery = document.getElementById('modalGallery');
+const modalNav = document.querySelector('.modal-nav');
 const pageIndicator = document.getElementById('pageIndicator');
 const prevBtn = document.getElementById('prevPage');
 const nextBtn = document.getElementById('nextPage');
 
-function openCatalog(cat, page, productName) {
+function openProduct(cat, page, productName, desc) {
   const pages = CATALOG_PAGES[cat];
-  if (!pages) return;
   currentCat = cat;
-  currentPage = Math.min(page || 0, pages.length - 1);
   modalTitle.textContent = CAT_LABELS[cat] || cat;
-  modalProduct.textContent = productName ? `Showing: ${productName}` : '';
-  renderPage();
+  modalProduct.textContent = productName ? productName : '';
+
+  if (pages && pages.length) {
+    currentPage = Math.min(parseInt(page, 10) || 0, pages.length - 1);
+    if (modalNav) modalNav.style.display = '';
+    renderPage();
+  } else {
+    if (modalNav) modalNav.style.display = 'none';
+    const detail = desc
+      ? `<div class="product-detail"><p class="product-detail-desc">${desc}</p><p class="product-detail-note">Contact us for sizing, pricing and current stock.</p></div>`
+      : `<div class="product-detail"><p class="product-detail-note">Contact us for product details, sizing, pricing and current stock.</p></div>`;
+    modalGallery.innerHTML = detail;
+  }
+
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
   document.body.style.overflow = 'hidden';
@@ -102,6 +118,7 @@ function closeCatalog() {
   modal.setAttribute('aria-hidden', 'true');
   document.body.style.overflow = '';
   currentCat = null;
+  if (modalNav) modalNav.style.display = '';
 }
 
 function renderPage() {
